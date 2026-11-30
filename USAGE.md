@@ -40,13 +40,16 @@ the library's default separately.
 
 At startup, Companion checks its own published GitHub releases and Savage Wind's
 published releases in the background. The checks are independent and do not
-install anything. Available updates appear in the Home Updates card, with game
-update actions on the relevant build rows. Settings lets you disable startup
-checks or choose Release/Pre-release channels.
-**Check for updates** retries both checks manually.
+install anything. Companion's **Check for updates** button sits beside the current
+version at the top right on every page. The status underneath confirms **Up to
+date**, reports a failed check, or shows the available version. It changes to a
+single **Update now** button when an update is available. Home's **Check game
+updates** button checks game releases; game update actions stay on build rows.
+Settings lets you disable startup checks or choose Release/Pre-release channels.
 
-For Companion, choose **Download Companion update**, then **Restart and update
-Companion** after verification. Confirm the restart in the app. The updater
+For Companion, choose **Update now** to download and verify the package, then
+confirm the restart in the app. Cancelling leaves the verified package ready;
+**Update now** opens the confirmation again. The updater
 checks the published SHA-256 and complete package manifest, preserves application
 data and retains the previous launcher. A custom HTTPS feed is optional; the
 project's GitHub Releases page is used by default. Until the repository and
@@ -87,7 +90,7 @@ remote library includes `Play Savage Wind.sh` for adding to Steam.
 
 ## Troubleshooting and reporting
 
-Check Home's update statuses for offline/rate-limit errors and retry later. Review
+Check the header and Home update statuses for offline/rate-limit errors and retry later. Review
 the current task's details for setup failures. Do not delete original inputs to
 resolve a cache problem. Never edit a library ID to force compatibility.
 

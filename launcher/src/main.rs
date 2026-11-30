@@ -128,6 +128,8 @@ struct Launcher {
     launcher_request: Option<(Channel, Option<String>)>,
     launcher_update: Option<updater::Update>,
     launcher_checked: bool,
+    launcher_downloading: bool,
+    companion_update_target: Option<egui::Pos2>,
     launcher_error: Option<String>,
     update_check_test: bool,
     update_target: Option<egui::Pos2>,
@@ -277,6 +279,8 @@ impl Launcher {
             launcher_request: None,
             launcher_update: None,
             launcher_checked: false,
+            launcher_downloading: false,
+            companion_update_target: None,
             launcher_error: None,
             update_check_test: false,
             update_target: None,
@@ -649,7 +653,9 @@ impl Launcher {
                                 "Launcher {} is ready. Restart to apply it.",
                                 package.version
                             );
+                            self.launcher_downloading = false;
                             self.launcher_staged = Some((path, package));
+                            self.confirm_companion_update();
                         }
                         Ok(Done::Installed(path, shortcut)) => {
                             self.status=if shortcut { "Companion installed. A Start menu shortcut was created." } else { "Companion installed. An existing or unavailable shortcut was left unchanged." }.into();
@@ -660,6 +666,7 @@ impl Launcher {
                             self.status = if configuration { "Savage Wind Configuration opened. Choose Play there to start the game." } else { "Game started directly." }.into();
                         }
                         Err(error) => {
+                            self.launcher_downloading = false;
                             self.status = format!("Operation stopped: {error:#}");
                         }
                     }
@@ -1067,12 +1074,90 @@ impl Launcher {
             run.expanded = false;
         }
     }
+    fn companion_update_status(&self) -> String {
+        if self.launcher_downloading {
+            "Downloading update…".into()
+        } else if let Some((_, package)) = &self.launcher_staged {
+            format!("{} ready to install", package.version)
+        } else if let Some(update) = &self.launcher_update {
+            format!("{} update available", update.version)
+        } else if self.launcher_receiver.is_some() {
+            "Checking for updates…".into()
+        } else if self.launcher_error.is_some() {
+            "Update check failed · retry".into()
+        } else if self.launcher_checked {
+            "Up to date".into()
+        } else {
+            "Updates not checked".into()
+        }
+    }
+
+    fn companion_updates(&mut self, ui: &mut egui::Ui) {
+        let status_text = self.companion_update_status();
+        let width = ui.fonts(|fonts| {
+            fonts
+                .layout_no_wrap(
+                    status_text.clone(),
+                    egui::TextStyle::Small.resolve(ui.style()),
+                    MUTED,
+                )
+                .size()
+                .x
+                .ceil()
+                .max(175.)
+        });
+        let available = self.launcher_update.is_some() || self.launcher_staged.is_some();
+        let label = if self.launcher_downloading {
+            "Downloading…"
+        } else if available {
+            "Update now"
+        } else if self.launcher_receiver.is_some() {
+            "Checking…"
+        } else {
+            "Check for updates"
+        };
+        let enabled = if available {
+            self.receiver.is_none() && self.child_version.is_none()
+        } else {
+            self.launcher_receiver.is_none()
+        };
+        // Reserve only the compact group's width in the right-aligned header.
+        // Keep the button beside the version, with status on a separate line below.
+        let action = ui.allocate_ui_with_layout(
+            egui::vec2(width, 40.), egui::Layout::top_down(egui::Align::Max), |ui| {
+                let action = ui.allocate_ui_with_layout(egui::vec2(width, 22.), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().interact_size.y = 22.;
+                    ui.spacing_mut().button_padding = egui::vec2(7., 3.);
+                    ui.label(RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).color(MUTED).small());
+                    ui.add_enabled(enabled, egui::Button::new(RichText::new(label).size(12.)))
+                        .on_hover_text("Check Companion releases. Updates require your confirmation before restarting.")
+                        .on_disabled_hover_text("Wait for the current operation or game to finish.")
+                }).inner;
+                let status = ui.label(RichText::new(status_text).small().color(MUTED));
+                if let Some(error) = &self.launcher_error {
+                    status.on_hover_text(error);
+                }
+                action
+            },
+        ).inner;
+        self.companion_update_target = Some(action.rect.center());
+        if action.clicked() {
+            if self.launcher_staged.is_some() {
+                self.confirm_companion_update();
+            } else if available {
+                self.download_companion_update();
+            } else {
+                self.check_launcher_updates();
+            }
+        }
+    }
+
     fn check_launcher_updates(&mut self) {
-        self.launcher_update = None;
-        self.launcher_checked = false;
         if self.launcher_receiver.is_some() {
             return;
         }
+        self.launcher_update = None;
+        self.launcher_checked = false;
         self.launcher_error = None;
         let feed = self.settings.update_feed.clone();
         let channel = self.settings.launcher_channel;
@@ -1088,6 +1173,7 @@ impl Launcher {
         let Some(update) = self.launcher_update.clone() else {
             return;
         };
+        self.launcher_downloading = true;
         let data = self.data.clone();
         self.work("Downloading Companion update", move |_| {
             let archive = updater::download(&update, &data)?;
@@ -1495,50 +1581,6 @@ impl Launcher {
                     .color(MUTED),
                 );
             }
-            ui.add_space(4.);
-            ui.separator();
-            ui.label(RichText::new("Companion").small().color(MUTED));
-            let status = self
-                .launcher_staged
-                .as_ref()
-                .map(|(_, p)| format!("Ready to install · {}", p.version))
-                .or_else(|| {
-                    self.launcher_error
-                        .as_ref()
-                        .map(|e| format!("Check failed: {e}"))
-                })
-                .or_else(|| {
-                    self.launcher_update
-                        .as_ref()
-                        .map(|u| format!("Available · {}", u.version))
-                })
-                .unwrap_or_else(|| {
-                    if self.launcher_receiver.is_some() {
-                        "Checking Companion releases…".into()
-                    } else if self.launcher_checked {
-                        "Up to date".into()
-                    } else {
-                        "Not checked".into()
-                    }
-                });
-            ui.label(status);
-            if self.launcher_staged.is_some() {
-                if visual::action(
-                    ui,
-                    "Restart and update Companion",
-                    self.receiver.is_none() && self.child_version.is_none(),
-                )
-                .clicked()
-                {
-                    self.confirm_companion_update();
-                }
-            } else if self.launcher_update.is_some() {
-                if visual::action(ui, "Download Companion update", self.receiver.is_none())
-                    .clicked()
-                {
-                    self.download_companion_update();
-                }
-            }
             ui.add_space(10.);
             ui.horizontal_wrapped(|ui| {
                 let check = visual::action(
@@ -1546,14 +1588,13 @@ impl Launcher {
                     if self.release_receiver.is_some() {
                         "Checking…"
                     } else {
-                        "Check for updates"
+                        "Check game updates"
                     },
-                    self.release_receiver.is_none() && self.launcher_receiver.is_none(),
-                ).on_hover_text("Check game and Companion releases. You choose whether to download or install an update.");
+                    self.release_receiver.is_none(),
+                ).on_hover_text("Check game releases. Companion updates are checked beside the app version in the header.");
                 self.update_target = Some(check.rect.center());
                 if check.clicked() {
                     self.check_updates();
-                    self.check_launcher_updates();
                 }
                 let add = visual::action(ui, "Add build", self.receiver.is_none())
                     .on_hover_text("Create a separate build from the selected version. Your existing builds and default stay available.")
@@ -3441,38 +3482,14 @@ impl Launcher {
                         });
                     }
                 }
-                if ui
-                    .add_enabled(
-                        self.launcher_receiver.is_none(),
-                        egui::Button::new("Check Companion updates"),
-                    )
-                    .clicked()
-                {
-                    self.check_launcher_updates();
-                }
             });
-            if let Some(update) = self.launcher_update.clone() {
-                if ui
-                    .add_enabled(
-                        self.receiver.is_none(),
-                        egui::Button::new(format!("Download launcher {}", update.version)),
-                    )
-                    .clicked()
-                {
-                    self.download_companion_update();
-                }
-            }
-            if self.launcher_staged.is_some() {
-                if ui
-                    .add_enabled(
-                        self.receiver.is_none() && self.child_version.is_none(),
-                        egui::Button::new("Restart and update launcher"),
-                    )
-                    .clicked()
-                {
-                    self.confirm_companion_update();
-                }
-            }
+            ui.label(
+                RichText::new(
+                    "Check and install Companion updates beside the version in the header.",
+                )
+                .small()
+                .color(MUTED),
+            );
         });
         ui.add_space(12.0);
         if ui
@@ -3614,6 +3631,10 @@ impl eframe::App for Launcher {
                 None,
                 None,
             ]
+        } else if ["companion-check", "companion-ready"].contains(&self.workflow_test.as_str()) {
+            [self.companion_update_target, None, None, None, None, None]
+        } else if self.workflow_test == "companion-available" {
+            [None; 6]
         } else if self.update_check_test {
             [self.update_target, None, None, None, None, None]
         } else {
@@ -3671,6 +3692,10 @@ impl eframe::App for Launcher {
                         &path.with_extension("json"),
                         &json!({
                             "width": image.width(), "height": image.height(),
+                            "companion_checked": self.launcher_checked,
+                            "companion_error": self.launcher_error.is_some(),
+                            "companion_status": self.companion_update_status(),
+                            "companion_confirmation": self.confirmation.as_ref().is_some_and(|c| matches!(c.action, ConfirmAction::LauncherUpdate(..))),
                             "release_checked": self.release_checked.is_some(),
                             "release_pending": self.release_receiver.is_some(),
                             "release_error": self.release_error.is_some(),
@@ -3739,11 +3764,7 @@ impl eframe::App for Launcher {
                     app_icon::header(ui);
                     ui.label(RichText::new("Savage Wind Companion").size(19.0));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
-                                .color(MUTED)
-                                .small(),
-                        );
+                        self.companion_updates(ui);
                     });
                 });
             });
@@ -4158,6 +4179,88 @@ mod update_tests {
     }
 
     #[test]
+    fn companion_header_reports_checks_and_waits_for_restart_confirmation() {
+        let data = tempfile::tempdir().unwrap();
+        let context = egui::Context::default();
+        let mut app = Launcher::new(
+            &context,
+            data.path().to_path_buf(),
+            false,
+            Arc::new(AtomicU8::new(0)),
+        );
+        assert_eq!(app.companion_update_status(), "Updates not checked");
+        for _ in 0..3 {
+            let _ = context.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1120., 800.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::TopBottomPanel::top("test-header").show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label("Savage Wind Companion");
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| app.companion_updates(ui),
+                            );
+                        });
+                    });
+                },
+            );
+        }
+        assert!(
+            app.companion_update_target.unwrap().x > 800.,
+            "Companion action must remain beside the right-hand version"
+        );
+        app.launcher_checked = true;
+        assert_eq!(app.companion_update_status(), "Up to date");
+        app.launcher_error = Some("offline".into());
+        assert_eq!(app.companion_update_status(), "Update check failed · retry");
+        app.launcher_error = None;
+        let (tx, rx) = mpsc::channel();
+        app.launcher_receiver = Some(rx);
+        app.launcher_request = Some((
+            app.settings.launcher_channel,
+            app.settings.update_feed.clone(),
+        ));
+        assert_eq!(app.companion_update_status(), "Checking for updates…");
+        // A repeated check must not discard a pending result or start a second request.
+        app.check_launcher_updates();
+        tx.send(Ok(None)).unwrap();
+        app.poll();
+        assert_eq!(app.companion_update_status(), "Up to date");
+        let (tx, rx) = mpsc::channel();
+        app.receiver = Some(rx);
+        app.launcher_downloading = true;
+        assert_eq!(app.companion_update_status(), "Downloading update…");
+        tx.send(Ok(Done::LauncherStaged(
+            data.path().join("synthetic-stage"),
+            updater::Package {
+                schema: 1,
+                version: "1.0.0".into(),
+                target: "windows-x64".into(),
+                files: Default::default(),
+            },
+        )))
+        .unwrap();
+        app.poll();
+        assert!(!app.launcher_downloading);
+        assert_eq!(app.companion_update_status(), "1.0.0 ready to install");
+        assert!(matches!(
+            app.confirmation.as_ref().unwrap().action,
+            ConfirmAction::LauncherUpdate(..)
+        ));
+        // Cancelling leaves the staged update available without applying it.
+        app.confirmation = None;
+        app.confirm_companion_update();
+        assert!(app.confirmation.is_some());
+        assert!(!data.path().join("update-result.json").exists());
+    }
+
+    #[test]
     fn startup_checks_can_be_disabled_and_notifications_never_install() {
         let data = tempfile::tempdir().unwrap();
         let context = egui::Context::default();
@@ -4193,6 +4296,7 @@ mod update_tests {
         }];
         let output = context.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
+                app.companion_updates(ui);
                 app.updates_card(ui);
             });
         });
@@ -4204,12 +4308,8 @@ mod update_tests {
                 _ => None,
             })
             .collect();
-        assert!(labels.iter().any(|s| s.contains("Available · 1.0.0")));
-        assert!(
-            labels
-                .iter()
-                .any(|s| s.contains("Download Companion update"))
-        );
+        assert!(labels.iter().any(|s| s.contains("1.0.0 update available")));
+        assert!(labels.iter().any(|s| s == "Update now"));
         assert!(
             !labels
                 .iter()
@@ -4361,6 +4461,30 @@ fn main() -> eframe::Result {
                     run.event(&json!({"event":"step","step":"prepare","state":"started"}));
                     run.event(&json!({"event":"progress","step":"prepare","fraction":0.43,"message":"Compiling game code…"}));
                     app.build_progress = Some(run);
+                }
+            }
+            if app.workflow_test.starts_with("companion-") {
+                // Explicit synthetic GUI workflow; never download or apply a package.
+                app.checked_at_start = true;
+                if app.workflow_test == "companion-check" {
+                    app.settings.update_feed = Some("http://example.invalid/feed".into());
+                } else if app.workflow_test == "companion-ready" {
+                    app.launcher_staged = Some((
+                        app.data.join("synthetic-stage"),
+                        updater::Package {
+                            schema: 1,
+                            version: "1.0.0".into(),
+                            target: "windows-x64".into(),
+                            files: Default::default(),
+                        },
+                    ));
+                } else {
+                    app.launcher_update = Some(updater::Update {
+                        version: "1.0.0".into(),
+                        target: "windows-x64".into(),
+                        url: "https://example.invalid/companion.zip".into(),
+                        sha256: "ab".repeat(32),
+                    });
                 }
             }
             if app.workflow_test.starts_with("save-confirm") {

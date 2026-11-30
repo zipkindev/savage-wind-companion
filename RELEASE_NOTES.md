@@ -1,3 +1,30 @@
+# Savage Wind Companion 0.4.3
+
+Companion update controls now live beside the current version in the top-right
+header on every page. **Check for updates** becomes **Update now** when a newer
+Companion release is detected, with a subtle version notice beneath the current
+version. A completed check reports **Up to date**; failed checks remain visible
+and can be retried.
+
+**Update now** downloads and verifies the complete portable package, then asks
+for an in-app confirmation before closing, updating in place and reopening.
+Cancelling keeps the verified package ready. Startup checks remain enabled by
+default and never install anything automatically. Home's **Check game updates**
+checks game releases separately. Duplicate Companion actions were removed from
+Home and Settings; Settings still supports offline update ZIPs.
+
+Extract the complete Windows x64 ZIP to a writable folder, or update an existing
+portable installation in the app. Settings, game files, saves and the desktop
+shortcut stay in place; the previous launcher is retained for recovery.
+
+Validation: locked Rust workspace and native Windows tests passed, including
+actual header-button input, native restart confirmation, matched Home cards and
+updater rollback. The Python suite passed 68 tests with one platform skip; the
+Windows desktop and Python GUI smokes passed. No Steam Deck hardware or gameplay
+result is claimed.
+
+The initial release features and target-device limitations below still apply.
+
 # Savage Wind Companion 0.4.2 — Initial public release
 
 Savage Wind Companion is an unofficial, portable launcher and build manager for

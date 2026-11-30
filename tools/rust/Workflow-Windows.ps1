@@ -1,7 +1,7 @@
 param(
  [Parameter(Mandatory=$true)][string]$Executable,
  [Parameter(Mandatory=$true)][string]$DataRoot,
- [ValidateSet('storage','storage-refresh','channel','save-confirm','save-confirm-cancel','build-navigation','build-progress','build-home','build-select','build-update')][string]$Mode='storage'
+ [ValidateSet('storage','storage-refresh','channel','save-confirm','save-confirm-cancel','build-navigation','build-progress','build-home','build-select','build-update','companion-check','companion-ready','companion-available')][string]$Mode='storage'
 )
 $ErrorActionPreference='Stop'
 if (!$env:CODEX_OUTPUT_DIR) {throw 'Run through the approved project launcher.'}
@@ -21,6 +21,10 @@ try {
   if ($result.game_channel -ne 'Preview' -or !$result.release_checked -or $result.release_error) {throw 'Channel selector did not choose Preview after checking releases.'}
   $settings=Get-Content (Join-Path $DataRoot 'settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   if ($settings.game_channel -ne 'Preview') {throw 'Selected channel was not saved.'}
+ } elseif ($Mode.StartsWith('companion-')) {
+  if ($Mode -eq 'companion-check' -and (!$result.companion_checked -or !$result.companion_error -or $result.release_checked)) {throw 'Header did not check Companion independently of game releases.'}
+  if ($Mode -eq 'companion-ready' -and !$result.companion_confirmation) {throw 'Header update did not open native restart confirmation.'}
+  if ($Mode -eq 'companion-available' -and ($result.companion_status -ne '1.0.0 update available' -or $result.companion_confirmation)) {throw 'Update availability did not remain a passive notice.'}
  } elseif ($Mode.StartsWith('build-')) {
   if (@($result.home_card_sizes).Count -eq 2) {
    if ([Math]::Abs($result.home_card_sizes[0][0]-$result.home_card_sizes[1][0]) -gt 1 -or [Math]::Abs($result.home_card_sizes[0][1]-$result.home_card_sizes[1][1]) -gt 1) {throw 'Selected build and Updates cards do not match in size.'}

@@ -368,3 +368,20 @@ baseline. Settings were byte-for-byte unchanged, the existing desktop shortcut
 was preserved and the launcher reopened successfully. The public 0.4.2 release
 provides a genuinely newer version for this baseline. None of these results
 establish real Deck preparation, target GPU behavior or gameplay for 0.4.2.
+
+## Companion header update controls 0.4.3 (2026-11-29)
+
+The locked Rust workspace passed, including header placement, independent startup
+checks, passive availability and staged-update confirmation coverage. The Python
+suite passed 68 tests with one platform skip. Cross-built synthetic tests passed
+on Windows, with the two real-game cases still ignored; the native desktop smoke
+rendered all five pages, and the separate Python GUI smoke passed.
+
+Actual Windows widget input checked Companion independently of game releases,
+rendered its available-version notice and opened the native restart confirmation
+from the single header action. The compact control and version were visually
+reviewed at the far right, with status below. Build selection and exact-target
+confirmation still worked, and the Home cards retained matching sizes. Windows
+updater replacement, Unicode paths, failed-update rollback and application-data
+preservation checks passed. These are synthetic and desktop UI results, not
+Steam Deck hardware or gameplay validation.
