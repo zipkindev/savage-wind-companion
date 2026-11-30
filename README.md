@@ -11,8 +11,9 @@ The standalone Rust desktop application provides:
 
 - Separate game and keys folders, with automatic content identification.
 - Managed build tools, game preparation, retained builds and verified Windows launch.
-- Startup update checks, with availability and Companion actions in Home's Updates card.
-- Exact game-version selection with GitHub Release/Pre-release labels and in-app update confirmation.
+- Startup update checks and a compact Companion check/update button beside the header version.
+- Verified in-place Companion updates with restart confirmation and a retained rollback copy.
+- Separate build-type and version selectors, reviewed nightly snapshots and in-app game update confirmation.
 - Selectable save bundles, backups, restore and ZIP export.
 - Direct Switch save import, Wii U conversion and storage management.
 
@@ -41,6 +42,16 @@ Supply your own game files and keys. The companion does not distribute them.
 Never commit game data, keys, generated libraries, saves, or personal configuration.
 Startup checks contact GitHub but never install an update automatically. Choose
 an available update when ready, or disable startup checks in Settings.
+
+## See the app
+
+![Home, build selection and in-app update confirmation](docs/media/build-selection.gif)
+
+[Illustrated usage guide](USAGE.md) · [Build-selection walkthrough](docs/media/build-selection.gif)
+· [Architectures and Steam Deck setup](docs/targets.md)
+
+Screenshots use synthetic demonstration data. Package downloads, local preparation
+and remote preparation have different support; the target guide explains each.
 
 ## Details
 

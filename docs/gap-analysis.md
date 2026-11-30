@@ -92,3 +92,26 @@ Companion supports native Linux preparation through the Python CLI and remote
 native preparation over SSH from Windows. The remote device compiles; this does
 not establish Windows cross-compilation. See [targets.md](targets.md) for
 requirements and validation limits. No upstream patch or ID bypass is needed.
+
+## Release selection and nightly review, 2026-11-29
+
+Published release source was inspected through Alpha 1–6 and Beta 1. Alpha 5 and
+earlier do not provide the `--prepare`/`launcher_prepare` headless interface used
+by this adapter; Alpha 4 and earlier also differ from the admitted input contract.
+These releases are not pending a label change: automated preparation requires a
+separate adapter. The desktop now omits them with that explanation.
+
+Nightly snapshot `0.7.0-beta.1-nightly.202611292317` targets immutable upstream
+commit [`25ea15fe14cb53fa045eb4929539331ce9d16e21`](https://github.com/Revivedx/SavageWindRecomp/tree/25ea15fe14cb53fa045eb4929539331ce9d16e21).
+Its `game_versions.h` retains the admitted 1.9.0 contract; its entry point and
+launcher retain headless preparation and the complete extracted-folder path.
+The native Linux AppRun contract is unchanged. Upstream added a separate nightly
+verification key while retaining its regular-release key. An initial nightly
+download correctly failed under the regular key; all three nightly packages then
+passed SHA-256 and ECDSA verification using the separately pinned public nightly
+key from this source commit. Synthetic tests ensure the two keys cannot substitute
+for each other. No signature verification is skipped.
+The shared `recipes/game-releases.json` pins this snapshot's timestamped version
+and exact package names/digests for Windows x64, Linux x64 and Linux ARM64.
+Mutable future nightly assets are not implicitly admitted. The original runtime,
+tools and compatibility IDs remain together; no ID bypass is involved.

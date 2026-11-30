@@ -385,3 +385,33 @@ confirmation still worked, and the Home cards retained matching sizes. Windows
 updater replacement, Unicode paths, failed-update rollback and application-data
 preservation checks passed. These are synthetic and desktop UI results, not
 Steam Deck hardware or gameplay validation.
+
+## Reviewed nightly and illustrated guide 0.4.4 (2026-11-29)
+
+The locked Rust workspace passed, including snapshot digest admission and
+semantic-version comparisons. The Python suite passed 70 tests with one platform
+skip, including opt-in nightly resolution and rejection of cross-stream signing
+keys. All five cross-built native Windows regression executables passed, and the
+actual desktop smoke rendered five pages and exited normally. The separate
+Windows Python GUI smoke passed.
+
+Actual widget input selected a retained build, opened a normal update confirmation,
+changed Build type to Nightly, and opened confirmation from an installed Beta
+build to the exact reviewed nightly version. No preparation started before that
+confirmation. A combined widget run missed one normal-confirmation interaction;
+isolated normal and nightly widget checks subsequently passed. Full results remain
+in external scratch. Windows replacement, failed-update rollback and preserved
+application-data checks passed separately.
+
+Windows x64 and both Linux nightly packages passed their published SHA-256 values
+and the pinned upstream nightly ECDSA key. The regular-release key correctly
+rejected nightly before the separate key was added. Source review and verified
+downloads do not establish real-file nightly preparation or gameplay, and no
+Steam Deck hardware build was attempted.
+
+Documentation screenshots were captured from the Windows interface with synthetic
+metadata and example SSH settings. A scratch-only fixture presets setup state and
+expanded panels without changing production rendering. Two GIFs combine reviewed
+native framebuffer captures into step-by-step illustrations; they are not real
+preparation or gameplay recordings. Original runtime inputs, settings and saves
+are absent from the public media.

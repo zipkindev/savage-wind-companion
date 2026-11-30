@@ -37,6 +37,8 @@ for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
     'Remote preparation needs a paired SSH connection and Python 3.12+ on the device.\n'
     'Packages for Windows, Linux x64/ARM64 and Apple Silicon macOS can be downloaded.\n'
     'macOS packages have SHA-256 verification only; managed macOS preparation is unavailable.\n'
+    'Illustrated guide: https://github.com/zipkindev/savage-wind-companion/blob/main/USAGE.md\n'
+    'Screenshots and animated walkthroughs are available in that online guide.\n'
     'Usage, privacy and target setup details follow below.\n'
     'See the release notes for validation results and target-device testing limits.\n', encoding='utf-8')
 with (stage / 'README.txt').open('a', encoding='utf-8') as text:

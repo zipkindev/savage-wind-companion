@@ -16,7 +16,8 @@ and managed macOS preparation are not provided.
    reviewed input contract requires the base game, the supported update and both
    DLC packages; review the detected selections before continuing. Compressed
    NSZ/XCZ inputs are not currently supported.
-3. Choose the release channel and storage locations. **Pre-release** includes
+3. Choose **Continue** to reach **Location**, which contains **Build options**.
+   Choose the release channel and storage locations. **Pre-release** includes
    GitHub pre-releases. An empty Release channel is reported explicitly. Review
    the space check and keep original packages and keys available for rebuilding.
 4. Start setup. Companion verifies releases and inputs, extracts into working
@@ -36,6 +37,17 @@ card. The chosen build has a filled circle, **Selected for play** label, green t
 and bright outline. The top Play card uses that selection. **Make default** sets
 the library's default separately.
 
+![Home and installed-build controls](docs/media/home.png)
+
+### Selecting a build
+
+The animation shows three captured app states: the default build selected, an
+older installed build selected for play, and an update confirmation for that older
+build. These are a step-by-step illustration, not a continuous recording. Choosing
+a build does not start a game or change the default.
+
+![Build selection and exact-version update confirmation](docs/media/build-selection.gif)
+
 ## Updates and notifications
 
 At startup, Companion checks its own published GitHub releases and Savage Wind's
@@ -52,13 +64,15 @@ confirm the restart in the app. Cancelling leaves the verified package ready;
 **Update now** opens the confirmation again. The updater
 checks the published SHA-256 and complete package manifest, preserves application
 data and retains the previous launcher. A custom HTTPS feed is optional; the
-project's GitHub Releases page is used by default. Until the repository and
-release assets are public, the default check reports unavailable rather than
-claiming there is no update. Companion packages are checksum-verified, not
+project's public GitHub releases are used by default. Offline, inaccessible or
+rate-limited checks report errors rather than claiming there is no update.
+Companion packages are checksum-verified, not
 independently signature-verified.
 
-For the game, select an exact target version in Home's **Game version** dropdown;
-each entry shows GitHub's **Release** or **Pre-release** type. Choose an installed
+For the game, choose **Build type** in Home's Updates card, then choose a
+**Version** from its associated dropdown. Types appear when GitHub publishes
+them: **Release**, **Pre-release**, and the separate **Nightly** stream (which
+GitHub also marks as a pre-release). Choose an installed
 build's **Update build** action, review the source and target versions in the
 app's confirmation, then choose **Confirm update**. The selected target is pinned
 to that confirmation. Only newer reviewed release contracts can be prepared.
@@ -69,7 +83,64 @@ build without fetching a different release. No game or Companion update is
 installed merely because a check succeeds, including with older saved preferences
 for automatic game preparation.
 
-## Saves, storage and other devices
+![In-app confirmation before updating a specific installed build](docs/media/game-update-confirmation.png)
+
+The header's Companion updater uses the same in-app confirmation style. A staged
+package stays available if you cancel; no restart happens until you confirm.
+
+### Latest on channel, nightly and omitted versions
+
+**Latest on channel** chooses the highest reviewed version number within the
+selected Release or Pre-release type. It does not choose by publication time and
+does not include nightly. Choosing a specific version pins that target until you
+change it. Setup and Home use the same filters.
+
+**Nightly** selects the current reviewed, timestamped snapshot behind upstream's
+moving `nightly` tag. You can select it in Home, then use **Update build** on an
+existing compatible release build; creating a separate nightly installation first
+is not required. Preparing it still creates a verified retained build, rather than
+rewriting the selected build in place. Once installed, its timestamped version
+and Nightly badge identify it; **Verify files**, play selection and rollback work
+like other builds. Checks never rebuild it automatically. When a newer reviewed
+nightly becomes available, choose it and confirm **Update build** again.
+
+Only the reviewed nightly package digests are admitted, authenticated with the
+separately pinned upstream nightly signing key. If upstream replaces the
+nightly packages, this Companion reports that the new snapshot needs review;
+updating Companion may be required before preparing that snapshot. It does not
+silently treat every future nightly as compatible. A nightly can be less stable
+than a tagged release, and no nightly gameplay result is claimed here.
+
+Alpha 5 and earlier lack the required headless preparation interface or use an
+older input contract. They are omitted from preparation selectors rather than
+shown with the vague **support pending** label. Download availability is separate
+from automated preparation support. Compatibility IDs are never rewritten.
+
+![Reviewed nightly selection and native update confirmation](docs/media/nightly-update.gif)
+
+## Architectures and Steam Deck
+
+Open **Add build → Continue → Location → Build options**. These controls are on
+Location, not the first Files page:
+
+- **Steam Deck remote preparation**: expand this section and enable **Prepare and
+  deploy on Steam Deck over SSH**. Enter your connection settings and test SSH.
+  This selects remote Linux x64 preparation; leaving it off selects local Windows
+  x64 preparation.
+- **Packages for other devices**: expand this section to choose a runtime package
+  architecture, then download the selected target or all targets. This dropdown
+  downloads upstream runtimes; it does not change where a complete game build is
+  prepared.
+
+![Location page with remote preparation and package architecture controls expanded](docs/media/build-targets.png)
+
+The Windows app does not currently offer a single full-build architecture
+selector or cross-compile a complete Linux game library on Windows. Native Linux
+preparation runs on the Linux device, either through the CLI there or through
+Windows SSH orchestration. Downloading a package alone does not produce a prepared
+Steam Deck installation. See the [support table and detailed setup](docs/targets.md).
+
+## Saves and storage
 
 Save files supports retained bundles, backups, restore, ZIP export, native Switch
 imports and Wii U conversion using the selected game's conversion tables. Review
@@ -98,5 +169,6 @@ An issue report should include the Companion version, OS/architecture, target,
 selected release and a short redacted error. Do not attach keys, game packages,
 extracted files, generated game libraries, saves, personal settings or raw logs.
 Logs can contain private paths; inspect and redact any excerpt before sharing.
-Read [Privacy](PRIVACY.md) and [Validation](docs/validation.md) for the limits of
+All illustrations use synthetic demonstration data; they do not establish a
+Steam Deck hardware build or gameplay result. Read [Privacy](PRIVACY.md) and [Validation](docs/validation.md) for the limits of
 the current release.

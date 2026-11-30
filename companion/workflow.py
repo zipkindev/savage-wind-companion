@@ -8,15 +8,12 @@ from pathlib import Path
 from . import __version__
 from .core import Runner, atomic_json, copy_tree, digest, fingerprint, inventory, lock, read_json, runtime_environment
 from .extraction import extract, inspect, load_keys, validate_prepared
-from .releases import choose, fetch_package, published_releases, unpack
+from .releases import choose, fetch_package, published_releases, unpack, reviewed, release_version
 from .targets import host_target, require_native
 from .deployment import deploy, install_launcher, seed_shader_cache
 
-SUPPORTED_RELEASES = {'v0.6.0-alpha.6', 'v0.7.0-beta.1'}
-
-
-def reviewed_release(tag, target):
-    return tag in SUPPORTED_RELEASES if target == 'windows-x64' else tag == 'v0.7.0-beta.1'
+def reviewed_release(tag, target, release=None):
+    return reviewed(release or {'tag_name': tag}, target)
 
 
 def cpu_identity():
@@ -98,9 +95,9 @@ def run(config, emit=None, cancel=None):
         releases = published_releases()
         if config.get('release'):
             releases = [r for r in releases if r['tag_name'] == config['release']]
-        release = choose(releases, config.get('channel', 'stable'), target_name)
+        release = choose(releases, config.get('channel', 'stable'), target_name, allow_nightly=config.get('release') == 'nightly')
         tag = release['tag_name']
-        if not reviewed_release(tag, target_name):
+        if not reviewed_release(tag, target_name, release):
             raise ValueError(f'{tag} needs a reviewed input/build contract before this companion can install it')
         downloads = runner.work / 'downloads'
         archive, authentication = fetch_package(release, target_name, downloads, runner)
@@ -186,7 +183,7 @@ def run(config, emit=None, cancel=None):
                                     key, built / 'extracted', prepare)
         runner.check()
         runner.event('step', step='deploy', state='started')
-        version = tag.lstrip('v') + '-' + fingerprint(key)[:12]
+        version = release_version(release, target_name) + '-' + fingerprint(key)[:12]
         if config.get('dest'):
             dest = Path(config['dest'])
             dest.mkdir(parents=True, exist_ok=True)

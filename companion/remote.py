@@ -67,8 +67,8 @@ def run(config, emit=None, cancel=None):
         releases = published_releases()
         if config.get('release'):
             releases = [r for r in releases if r['tag_name'] == config['release']]
-        release = choose(releases, config.get('channel', 'preview'), target_name)
-        if not reviewed_release(release['tag_name'], target_name):
+        release = choose(releases, config.get('channel', 'preview'), target_name, allow_nightly=config.get('release') == 'nightly')
+        if not reviewed_release(release['tag_name'], target_name, release):
             raise ValueError('The selected release needs a reviewed build contract')
         archive, authentication = fetch_package(release, target_name, runner.work / 'downloads', runner)
         prepared = runner.work / 'remote-inputs/extracted'
@@ -80,7 +80,8 @@ def run(config, emit=None, cancel=None):
             raise ValueError('No verified extracted inputs are available for transfer')
         job = dict(target=target_name, release=release['tag_name'], channel=config.get('channel', 'preview'),
                    archive_sha256=digest(archive), files=files, authentication=authentication)
-        job['build_id'] = release['tag_name'].lstrip('v') + '-' + fingerprint(job)[:12]
+        from .releases import release_version
+        job['build_id'] = release_version(release, target_name) + '-' + fingerprint(job)[:12]
         token = uuid.uuid4().hex
         bundle = runner.work / ('remote-transfer-' + token + '.zip')
         runner.event('step', step='remote-package', state='started')

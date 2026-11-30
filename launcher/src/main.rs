@@ -774,7 +774,7 @@ impl Launcher {
             message: format!(
                 "Update {} to {}?\n\nCompanion will use this build's remembered inputs, prepare and verify the selected version, then make it the default. The previous working build, original inputs, saves and settings are retained.",
                 display_version(&version),
-                release.tag_name
+                release_choice_label(&release)
             ),
             action: ConfirmAction::UpdateBuild(version, release.tag_name),
         });
@@ -790,7 +790,8 @@ impl Launcher {
                     r.tag_name == target
                         && !r.draft
                         && reviewed_game_release(r)
-                        && is_newer_game_release(&version, &r.tag_name)
+                        && game_release_version(r)
+                            .is_some_and(|v| is_newer_game_release(&version, &v))
                 })
                 .cloned()
         });
@@ -840,14 +841,26 @@ impl Launcher {
                     .into();
             return;
         }
+        if let Some(release) = self.selected_game_release() {
+            let target = if self.settings.remote_build {
+                "linux-x64"
+            } else {
+                "windows-x64"
+            };
+            if !reviewed_game_release_for(&release, target) {
+                self.status =
+                    "Choose a reviewed preparation version for this target before continuing."
+                        .into();
+                return;
+            }
+        }
         if let Some(version) = &self.update_from {
-            let candidate = self.settings.release_version.clone().or_else(|| {
-                select_release(self.releases.as_ref()?, self.settings.game_channel)
-                    .map(|r| r.tag_name)
-            });
+            let candidate = self.selected_game_release().map(|r| r.tag_name);
             if !candidate
                 .as_deref()
-                .is_some_and(|tag| is_newer_game_release(version, tag))
+                .and_then(|tag| self.releases.as_ref()?.iter().find(|r| &r.tag_name == tag))
+                .and_then(game_release_version)
+                .is_some_and(|target| is_newer_game_release(version, &target))
             {
                 self.status = "Choose a newer release to update this build. Use Verify files to check the installed version.".into();
                 return;
@@ -880,7 +893,20 @@ impl Launcher {
         }
         let mut job = serde_json::to_value(&self.settings).unwrap();
         job["channel"] = json!(self.settings.game_channel.label().to_lowercase());
-        job["release"] = json!(self.settings.release_version);
+        let release = self.selected_game_release();
+        job["release"] = json!(
+            release
+                .as_ref()
+                .map(|r| &r.tag_name)
+                .or(self.settings.release_version.as_ref())
+        );
+        if let Some(release) = release {
+            job["channel"] = json!(if release.prerelease {
+                "preview"
+            } else {
+                "stable"
+            });
+        }
         if let Some(folder) = &self.settings.working_folder {
             job["work"] = json!(folder);
         }
@@ -1023,7 +1049,10 @@ impl Launcher {
         if let Some(releases) = &self.releases {
             return match self.selected_game_release() {
                 Some(release) => {
-                    let version = display_version(&release.tag_name);
+                    if !reviewed_game_release(&release) {
+                        return "This snapshot needs compatibility review; choose a supported version".into();
+                    }
+                    let version = display_version(&game_release_version(&release).unwrap());
                     if self
                         .builds
                         .iter()
@@ -1050,8 +1079,9 @@ impl Launcher {
             return None;
         }
         let release = self.selected_game_release()?;
-        (reviewed_game_release(&release) && is_newer_game_release(version, &release.tag_name))
-            .then_some(release)
+        (reviewed_game_release(&release)
+            && game_release_version(&release).is_some_and(|v| is_newer_game_release(version, &v)))
+        .then_some(release)
     }
     fn selected_game_release(&self) -> Option<Release> {
         let releases = self.releases.as_ref()?;
@@ -1065,7 +1095,17 @@ impl Launcher {
                 .find(|r| !r.draft && &r.tag_name == tag)
                 .cloned()
         } else {
-            select_release(releases, self.settings.game_channel)
+            let kind = if self.settings.game_channel == Channel::Stable {
+                "release"
+            } else {
+                "pre-release"
+            };
+            releases
+                .iter()
+                .filter(|r| !r.draft && game_release_kind(r) == kind && reviewed_game_release(r))
+                .filter_map(|r| Some((semver::Version::parse(&game_release_version(r)?).ok()?, r)))
+                .max_by(|a, b| a.0.cmp(&b.0))
+                .map(|(_, r)| r.clone())
         }
     }
     fn navigate(&mut self, page: Page) {
@@ -1486,71 +1526,148 @@ impl Launcher {
         self.home_card_rects[0] = Some(rect);
         rect.height()
     }
+    fn game_release_picker(&mut self, ui: &mut egui::Ui, target: &str) {
+        let releases = self.releases.clone().unwrap_or_default();
+        let requested_kind = if self.settings.release_version.as_deref() == Some("nightly") {
+            "nightly"
+        } else if self.settings.game_channel == Channel::Stable {
+            "release"
+        } else {
+            "pre-release"
+        };
+        let kinds: Vec<_> = [
+            ("release", "Release"),
+            ("pre-release", "Pre-release"),
+            ("nightly", "Nightly"),
+        ]
+        .into_iter()
+        .filter(|(kind, _)| {
+            releases
+                .iter()
+                .any(|r| !r.draft && game_release_kind(r) == *kind)
+        })
+        .collect();
+        let mut kind = requested_kind;
+        ui.label(RichText::new("Build type").small().color(MUTED));
+        let type_selector = egui::ComboBox::from_id_salt("game-build-type")
+            .selected_text(
+                kinds
+                    .iter()
+                    .find(|(k, _)| *k == kind)
+                    .map(|(_, label)| *label)
+                    .unwrap_or(if kind == "release" {
+                        "Release (unavailable)"
+                    } else {
+                        "Pre-release"
+                    }),
+            )
+            .show_ui(ui, |ui| {
+                for (value, label) in &kinds {
+                    let response = ui.selectable_value(&mut kind, *value, *label);
+                    if *value == "nightly" {
+                        self.workflow_targets[3] = Some(response.rect.center());
+                    }
+                }
+            });
+        self.workflow_targets[2] = Some(type_selector.response.rect.center());
+        if kind != requested_kind {
+            self.settings.game_channel = if kind == "release" {
+                Channel::Stable
+            } else {
+                Channel::Preview
+            };
+            self.settings.release_version = if kind == "nightly" {
+                Some("nightly".into())
+            } else {
+                None
+            };
+            self.game_update_target = self.settings.release_version.clone();
+            self.save();
+        }
+        let mut choices: Vec<_> = releases
+            .iter()
+            .filter(|r| {
+                !r.draft && game_release_kind(r) == kind && reviewed_game_release_for(r, target)
+            })
+            .cloned()
+            .collect();
+        choices.sort_by_key(|r| {
+            std::cmp::Reverse(game_release_version(r).and_then(|v| semver::Version::parse(&v).ok()))
+        });
+        let chosen = self.selected_game_release();
+        let explicit = self.settings.release_version.is_some();
+        let label = if explicit {
+            chosen
+                .as_ref()
+                .map(release_choice_label)
+                .unwrap_or_else(|| "Choose a supported version".into())
+        } else {
+            chosen
+                .as_ref()
+                .map(|r| {
+                    format!(
+                        "Latest on channel · {}",
+                        game_release_version(r).unwrap_or_default()
+                    )
+                })
+                .unwrap_or_else(|| "Latest on channel (unavailable)".into())
+        };
+        ui.label(RichText::new("Version").small().color(MUTED));
+        let mut change = None;
+        let selector = egui::ComboBox::from_id_salt("game-version")
+            .width(ui.available_width().min(340.))
+            .selected_text(label)
+            .show_ui(ui, |ui| {
+                if kind != "nightly"
+                    && !choices.is_empty()
+                    && ui
+                        .selectable_label(!explicit, "Latest on channel")
+                        .clicked()
+                {
+                    change = Some(None);
+                }
+                for release in &choices {
+                    let response = ui.selectable_label(
+                        chosen
+                            .as_ref()
+                            .is_some_and(|r| r.tag_name == release.tag_name)
+                            && explicit,
+                        release_choice_label(release),
+                    );
+                    if release.tag_name == "v0.7.0-beta.1" {
+                        self.workflow_targets[1] = Some(response.rect.center());
+                    }
+                    if response.clicked() {
+                        change = Some(Some(release.tag_name.clone()));
+                    }
+                }
+                if choices.is_empty() {
+                    ui.label("No reviewed preparation version available for this type and target.");
+                }
+            });
+        self.workflow_targets[0] = Some(selector.response.rect.center());
+        if let Some(tag) = change {
+            self.settings.release_version = tag.clone();
+            self.game_update_target = tag;
+            self.save();
+        }
+        if kind == "nightly" {
+            ui.label(RichText::new("Nightly is an upstream pre-release. Only the reviewed, timestamped package snapshot can be prepared; changed packages require review.").small().color(MUTED));
+        } else if releases.iter().any(|r| {
+            !r.draft && game_release_kind(r) == kind && !reviewed_game_release_for(r, target)
+        }) {
+            ui.label(RichText::new("Versions without a compatible automated preparation contract are omitted.").small().color(MUTED))
+                .on_hover_text("Alpha 5 and earlier lack the required headless preparation interface or use a different input contract. They cannot be enabled by changing a compatibility ID.");
+        }
+    }
+
     fn updates_card(&mut self, ui: &mut egui::Ui) -> f32 {
         let height: f32 = 300.;
         let rect = visual::surface(ui, false, |ui| {
             ui.set_min_height((height - 34.).max(0.));
             ui.label(RichText::new("Updates").size(21.).strong());
             ui.add_space(10.);
-            ui.label(RichText::new("Game version").small().color(MUTED));
-            let chosen = self.selected_game_release();
-            let selected_label = chosen
-                .as_ref()
-                .map(release_choice_label)
-                .unwrap_or_else(|| "Choose a version".into());
-            let mut choices: Vec<_> = self
-                .releases
-                .clone()
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|r| {
-                    !r.draft && semver::Version::parse(r.tag_name.trim_start_matches('v')).is_ok()
-                })
-                .collect();
-            choices.sort_by_key(|r| {
-                std::cmp::Reverse(
-                    semver::Version::parse(r.tag_name.trim_start_matches('v')).unwrap(),
-                )
-            });
-            let before = self.game_update_target.clone();
-            let selector = egui::ComboBox::from_id_salt("home-game-version")
-                .selected_text(selected_label)
-                .show_ui(ui, |ui| {
-                    for release in choices {
-                        let reviewed = reviewed_game_release(&release);
-                        let label = if reviewed {
-                            release_choice_label(&release)
-                        } else {
-                            format!("{} · support pending", release_choice_label(&release))
-                        };
-                        let response = ui.add_enabled(
-                            reviewed,
-                            egui::Button::new(label).selected(
-                                chosen
-                                    .as_ref()
-                                    .is_some_and(|r| r.tag_name == release.tag_name),
-                            ),
-                        );
-                        if release.tag_name == "v0.7.0-beta.1" {
-                            self.workflow_targets[1] = Some(response.rect.center());
-                        }
-                        if response.clicked() {
-                            self.game_update_target = Some(release.tag_name);
-                        }
-                    }
-                });
-            self.workflow_targets[0] = Some(selector.response.rect.center());
-            if before != self.game_update_target {
-                self.settings.release_version = self.game_update_target.clone();
-                if let Some(release) = self.selected_game_release() {
-                    self.settings.game_channel = if release.prerelease {
-                        Channel::Preview
-                    } else {
-                        Channel::Stable
-                    };
-                }
-                self.save();
-            }
+            self.game_release_picker(ui, "windows-x64");
             ui.horizontal_wrapped(|ui| {
                 if self.release_receiver.is_some() {
                     ui.spinner();
@@ -1914,33 +2031,12 @@ impl Launcher {
         if self.setup_step == 1 {
             ui.label(RichText::new("Build options").size(24.).strong());
             ui.add_space(16.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Release");
-                let mut changed = false;
-                changed |= ui
-                    .selectable_value(&mut self.settings.game_channel, Channel::Stable, "Release")
-                    .changed();
-                changed |= ui
-                    .selectable_value(
-                        &mut self.settings.game_channel,
-                        Channel::Preview,
-                        "Pre-release",
-                    )
-                    .changed();
-                if changed {
-                    self.game_update_target = None;
-                    self.settings.release_version = None;
-                    self.save();
-                }
-                ui.label(
-                    RichText::new(if self.settings.remote_build {
-                        "Steam Deck via SSH"
-                    } else {
-                        "Windows x64"
-                    })
-                    .color(MUTED),
-                );
-            });
+            let target = if self.settings.remote_build {
+                "linux-x64"
+            } else {
+                "windows-x64"
+            };
+            self.game_release_picker(ui, target);
             ui.collapsing("Steam Deck remote preparation", |ui| {
                 let mut changed = ui.checkbox(&mut self.settings.remote_build, "Prepare and deploy on Steam Deck over SSH").changed();
                 ui.label("Extracts locally and transfers verified game files, then compiles on the Deck. Keys stay on this PC. Pair SSH first, including its trusted host key; SteamOS Devkit Client pairing can supply access.");
@@ -1994,51 +2090,18 @@ impl Launcher {
                 if previous != self.settings.package_target { self.save(); }
                 ui.label(RichText::new("Windows and Linux packages: SHA-256 and upstream signature. macOS: published SHA-256 only; managed preparation is unavailable.").small().color(MUTED));
                 ui.horizontal_wrapped(|ui| {
-                    for (label, all) in [("Download selected target", false), ("Download all targets", true)] {
+                    for (label, all) in [("Download selected target", false), ("Download all available targets", true)] {
                         if ui.add_enabled(self.receiver.is_none(), egui::Button::new(label)).clicked() {
                             if let Some(folder) = rfd::FileDialog::new().set_title("Choose package download folder").pick_folder() {
-                                let targets = if all { Value::Null } else { json!([self.settings.package_target]) };
+                                let targets = if all {
+                                    self.selected_game_release().map(|r| json!(available_package_targets(&r))).unwrap_or(Value::Null)
+                                } else { json!([self.settings.package_target]) };
                                 self.start_worker_with_completion("fetch-releases", json!({"package_directory":folder,"targets":targets}), true);
                             }
                         }
                     }
                 });
             });
-            if let Some(releases) = self.releases.clone() {
-                let previous = self.settings.release_version.clone();
-                egui::ComboBox::from_id_salt("game-release-version")
-                    .selected_text(
-                        self.settings
-                            .release_version
-                            .as_deref()
-                            .unwrap_or("Latest on channel"),
-                    )
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut self.settings.release_version,
-                            None,
-                            "Latest on channel",
-                        );
-                        for release in releases.iter().filter(|r| {
-                            !r.draft
-                                && (self.settings.game_channel == Channel::Preview || !r.prerelease)
-                        }) {
-                            ui.selectable_value(
-                                &mut self.settings.release_version,
-                                Some(release.tag_name.clone()),
-                                release_choice_label(release),
-                            );
-                        }
-                    });
-                if previous != self.settings.release_version {
-                    self.save();
-                }
-            }
-            if let Some(releases) = &self.releases {
-                if select_release(releases, self.settings.game_channel).is_none() {
-                    ui.label("No release on this channel. Choose Pre-release to include GitHub pre-releases.");
-                }
-            }
             if self.settings.remote_build {
                 ui.label(format!(
                     "Remote installation: {}/library",
@@ -2094,12 +2157,10 @@ impl Launcher {
                 ),
                 (
                     "Release",
-                    self.settings.release_version.clone().unwrap_or_else(|| {
-                        format!(
-                            "Latest {}",
-                            self.settings.game_channel.label().to_lowercase()
-                        )
-                    }),
+                    self.selected_game_release()
+                        .as_ref()
+                        .map(release_choice_label)
+                        .unwrap_or_else(|| "Choose a supported version".into()),
                 ),
                 (
                     "Platform",
@@ -2305,7 +2366,7 @@ impl Launcher {
                             .on_hover_text("The library's default version. Selecting another build for play does not change this default.");
                     }
                     if let Some(channel) = &build.channel {
-                        visual::badge(ui, match channel.as_str() { "preview" | "Preview" => "Pre-release", "stable" | "Stable" => "Release", _ => channel }, false);
+                        visual::badge(ui, if build.version.contains("-nightly.") { "Nightly" } else { match channel.as_str() { "preview" | "Preview" => "Pre-release", "stable" | "Stable" => "Release", _ => channel } }, false);
                     }
                     ui.label(format!("{} installed files", format_bytes(build.bytes)));
                 });
@@ -2316,7 +2377,7 @@ impl Launcher {
                 ui.horizontal_wrapped(|ui| {
                     let update_button = visual::action(ui, "Update build", update.is_some() && self.receiver.is_none() && self.child_version.as_deref() != Some(&build.version))
                         .on_hover_text(&update_tip).on_disabled_hover_text(&update_tip);
-                    if self.workflow_test == "build-update" && build.version == "0.6.0-alpha.6-abcdef012345" {
+                    if (self.workflow_test == "build-update" && build.version == "0.6.0-alpha.6-abcdef012345") || (self.workflow_test == "build-nightly" && build.version == "0.7.0-beta.1-0123456789ab") {
                         self.workflow_targets[5] = Some(update_button.rect.center());
                     }
                     if update_button.clicked() {
@@ -3592,6 +3653,15 @@ impl eframe::App for Launcher {
                 self.interaction_targets[4],
                 None,
             ]
+        } else if self.workflow_test == "build-nightly" {
+            [
+                self.workflow_targets[2],
+                self.workflow_targets[3],
+                self.workflow_targets[5],
+                None,
+                None,
+                None,
+            ]
         } else if ["build-select", "build-update"].contains(&self.workflow_test.as_str()) {
             [self.workflow_targets[5], None, None, None, None, None]
         } else if self.workflow_test.starts_with("build-") {
@@ -3701,6 +3771,7 @@ impl eframe::App for Launcher {
                             "release_error": self.release_error.is_some(),
                             "game_update_result": self.game_update_status(),
                             "game_channel": self.settings.game_channel.label(),
+                            "game_build_type": if self.settings.release_version.as_deref() == Some("nightly") { "nightly" } else if self.settings.game_channel == Channel::Stable { "release" } else { "pre-release" },
                             "storage_scan_count": self.storage_scan_count,
                             "storage_rows": self.sizes.len(),
                             "save_bundles": self.save_bundles,
@@ -3982,15 +4053,47 @@ impl eframe::App for Launcher {
         self.show_confirmation(ctx);
     }
 }
+fn available_package_targets(release: &Release) -> Vec<&'static str> {
+    [
+        ("windows-x64", "-windows.zip"),
+        ("linux-x64", "-x86_64.AppImage"),
+        ("linux-arm64", "-aarch64.AppImage"),
+        ("macos-arm64", "-macOS.dmg"),
+    ]
+    .into_iter()
+    .filter(|(_, suffix)| release.assets.iter().any(|a| a.name.ends_with(suffix)))
+    .map(|(target, _)| target)
+    .collect()
+}
+
+fn game_release_kind(release: &Release) -> &'static str {
+    if release.tag_name == "nightly" {
+        "nightly"
+    } else if release.prerelease {
+        "pre-release"
+    } else {
+        "release"
+    }
+}
+
 fn reviewed_game_release(release: &Release) -> bool {
-    ["v0.6.0-alpha.6", "v0.7.0-beta.1"].contains(&release.tag_name.as_str())
+    reviewed_game_release_for(release, "windows-x64")
 }
 
 fn release_choice_label(release: &Release) -> String {
+    if release.tag_name == "nightly" {
+        return game_release_version(release)
+            .map(|v| format!("v{v}"))
+            .unwrap_or_else(|| "Nightly (snapshot unavailable)".into());
+    }
     format!(
         "{} · {}",
-        release.tag_name,
-        if release.prerelease {
+        game_release_version(release)
+            .map(|v| format!("v{v}"))
+            .unwrap_or_else(|| release.tag_name.clone()),
+        if release.tag_name == "nightly" {
+            "Nightly (Pre-release)"
+        } else if release.prerelease {
             "Pre-release"
         } else {
             "Release"
@@ -4454,8 +4557,35 @@ fn main() -> eframe::Result {
                     .collect();
                 app.settings.selected = Some(app.builds[0].version.clone());
                 app.previous_build = Some(app.builds[1].version.clone());
-                if !["build-home", "build-select", "build-update"]
-                    .contains(&app.workflow_test.as_str())
+                if app.workflow_test == "build-nightly" {
+                    let policy: Value =
+                        serde_json::from_str(include_str!("../../recipes/game-releases.json"))
+                            .unwrap();
+                    app.releases.as_mut().unwrap().push(Release {
+                        tag_name: "nightly".into(),
+                        prerelease: true,
+                        draft: false,
+                        html_url: "https://example.invalid/nightly".into(),
+                        assets: policy["nightly"]["assets"]
+                            .as_object()
+                            .unwrap()
+                            .values()
+                            .map(|a| Asset {
+                                name: a["name"].as_str().unwrap().into(),
+                                browser_download_url: "https://example.invalid/package".into(),
+                                digest: Some(format!("sha256:{}", a["sha256"].as_str().unwrap())),
+                                size: 1,
+                            })
+                            .collect(),
+                    });
+                }
+                if ![
+                    "build-home",
+                    "build-select",
+                    "build-update",
+                    "build-nightly",
+                ]
+                .contains(&app.workflow_test.as_str())
                 {
                     let mut run = build_progress::BuildProgress::new(None);
                     run.event(&json!({"event":"step","step":"prepare","state":"started"}));

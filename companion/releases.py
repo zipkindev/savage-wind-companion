@@ -46,7 +46,35 @@ def windows_asset(release):
     return target_asset(release, 'windows-x64')
 
 
-def choose(releases, channel, target='windows-x64'):
+POLICY = json.loads((Path(__file__).resolve().parent.parent / 'recipes/game-releases.json').read_text())
+
+
+def release_version(release, target='windows-x64'):
+    if release['tag_name'] != 'nightly':
+        version_key(release['tag_name'])
+        return release['tag_name'].lstrip('v')
+    name = target_asset(release, target)['name']
+    match = re.fullmatch(r'(?:SavageWind|Savage_Wind)-(.+)-(?:windows\.zip|x86_64\.AppImage|aarch64\.AppImage)', name)
+    if not match or '-nightly.' not in match[1]:
+        raise ValueError('Nightly package has no timestamped version')
+    version_key(match[1])
+    return match[1]
+
+
+def reviewed(release, target):
+    tag = release['tag_name']
+    if tag != 'nightly':
+        return tag in POLICY['windows' if target == 'windows-x64' else 'linux'] and target != 'macos-arm64'
+    try:
+        asset = target_asset(release, target)
+        expected = POLICY['nightly']['assets'][target]
+        return (release_version(release, target) == POLICY['nightly']['version'] and
+                asset['name'] == expected['name'] and asset.get('digest') == 'sha256:' + expected['sha256'])
+    except (ValueError, KeyError):
+        return False
+
+
+def choose(releases, channel, target='windows-x64', allow_nightly=False):
     recipe = get_target(target)
     if channel not in ('stable', 'preview'):
         raise ValueError('Channel must be stable or preview')
@@ -55,7 +83,9 @@ def choose(releases, channel, target='windows-x64'):
         if r.get('draft') or not r.get('published_at'):
             continue
         try:
-            key = version_key(r['tag_name'])
+            if r['tag_name'] == 'nightly' and not allow_nightly:
+                continue
+            key = version_key(release_version(r, target))
             target_asset(r, target)
         except ValueError:
             continue
@@ -76,7 +106,8 @@ def fetch_package(release, target, directory, runner):
     archive = download(asset, Path(directory) / asset['name'], runner)
     if signatures:
         signature = download(signatures[0], Path(directory) / signatures[0]['name'], runner)
-        verify_signature(archive, signature)
+        verify_signature(archive, signature, public_key=bytes.fromhex(POLICY['nightly']['public_key'])
+                         if release['tag_name'] == 'nightly' else PUBLIC_KEY)
     return archive, 'ecdsa-p256' if signatures else 'github-sha256-only'
 
 
@@ -91,7 +122,7 @@ def fetch_releases(releases, channel, directory, runner, targets=None, release_t
     for target in requested:
         if release_tag:
             candidates = [r for r in releases if r['tag_name'] == release_tag]
-            selected[target] = choose(candidates, channel, target)
+            selected[target] = choose(candidates, channel, target, allow_nightly=release_tag == 'nightly')
         else:
             selected[target] = choose(releases, channel, target)
     result = {}

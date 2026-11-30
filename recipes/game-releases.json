@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "windows": [
+    "v0.6.0-alpha.6",
+    "v0.7.0-beta.1"
+  ],
+  "linux": [
+    "v0.7.0-beta.1"
+  ],
+  "nightly": {
+    "version": "0.7.0-beta.1-nightly.202611292317",
+    "commit": "25ea15fe14cb53fa045eb4929539331ce9d16e21",
+    "assets": {
+      "windows-x64": {
+        "name": "SavageWind-0.7.0-beta.1-nightly.202611292317-windows.zip",
+        "sha256": "c89ab388eff5f0fefd3da46a38e7a6ce756a3c3d3a42255adaacd7001c59740d"
+      },
+      "linux-x64": {
+        "name": "Savage_Wind-0.7.0-beta.1-nightly.202611292317-x86_64.AppImage",
+        "sha256": "fd251f4d8c7c0c0b3dfab6d0341cf05bddc64ff8fa2416a17460f22f9818fc8a"
+      },
+      "linux-arm64": {
+        "name": "Savage_Wind-0.7.0-beta.1-nightly.202611292317-aarch64.AppImage",
+        "sha256": "3f18ca17d5266e1dbaad4aaa21b410f57326002e885068300bcea88e8ba56d28"
+      }
+    },
+    "public_key": "334aff80f8244ef6b43dc3dbd1ed02f8ce3a0e534f461515c06da17ac6a1da60788450f5dd1c140337d12729e5c799cf0170d6f5e271d66147aa10477d4b8f92"
+  }
+}

@@ -192,3 +192,50 @@ print('progress 1.0 Synthetic preparation complete',flush=True)
             with self.assertRaisesRegex(ValueError, 'integrity'):
                 launch(library)
             popen.assert_not_called()
+
+    def test_nightly_is_explicit_and_bound_to_reviewed_assets(self):
+        from companion.releases import POLICY, reviewed, release_version
+        nightly = dict(tag_name='nightly', prerelease=True, draft=False, published_at='synthetic',
+                       assets=[dict(name=a['name'], digest='sha256:' + a['sha256'])
+                               for a in POLICY['nightly']['assets'].values()])
+        release = self.release()
+        self.assertEqual(choose([nightly, release], 'preview'), release)
+        with self.assertRaises(ValueError):
+            choose([nightly], 'preview')
+        for target in ('windows-x64', 'linux-x64', 'linux-arm64'):
+            self.assertEqual(choose([nightly], 'preview', target, allow_nightly=True), nightly)
+            self.assertTrue(reviewed(nightly, target))
+            self.assertEqual(release_version(nightly, target), POLICY['nightly']['version'])
+        self.assertFalse(reviewed(nightly, 'macos-arm64'))
+        nightly['assets'][0]['digest'] = 'sha256:' + '00' * 32
+        target = next(iter(POLICY['nightly']['assets']))
+        self.assertFalse(reviewed(nightly, target))
+        self.assertFalse(reviewed(self.release('0.5.3-alpha.5'), 'windows-x64'))
+
+    def test_nightly_and_regular_signature_keys_cannot_substitute(self):
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec, utils
+        from companion.releases import POLICY
+        keys = [ec.generate_private_key(ec.SECP256R1()) for _ in range(2)]
+        def public(key):
+            n = key.public_key().public_numbers()
+            return n.x.to_bytes(32, 'big') + n.y.to_bytes(32, 'big')
+        archive = self.root / 'synthetic.zip'
+        archive.write_bytes(b'synthetic signed runtime; never executed')
+        signature = self.root / 'synthetic.sig'
+        for nightly in (False, True):
+            release = self.release()
+            if nightly:
+                release['tag_name'] = 'nightly'
+            name = release['assets'][0]['name']
+            release['assets'].append(dict(name=name + '.sig'))
+            for signing_key in (0, 1):
+                r, s = utils.decode_dss_signature(keys[signing_key].sign(archive.read_bytes(), ec.ECDSA(hashes.SHA256())))
+                signature.write_text((r.to_bytes(32, 'big') + s.to_bytes(32, 'big')).hex())
+                with patch('companion.releases.PUBLIC_KEY', public(keys[0])), patch.dict(POLICY['nightly'], public_key=public(keys[1]).hex()), patch('companion.releases.download', side_effect=lambda a, *_: signature if a['name'].endswith('.sig') else archive):
+                    if signing_key == int(nightly):
+                        self.assertEqual(fetch_package(release, 'windows-x64', self.root, self.runner)[1], 'ecdsa-p256')
+                    else:
+                        with self.assertRaises(InvalidSignature):
+                            fetch_package(release, 'windows-x64', self.root, self.runner)

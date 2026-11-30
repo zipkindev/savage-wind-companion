@@ -5,10 +5,42 @@ publishes Windows x64, Linux x64, experimental Linux ARM64 and Apple Silicon mac
 packages. Steam Deck uses **Linux x64**, without Proton. Windows DLLs cannot
 substitute for Linux game libraries. Upstream controls CPU compatibility and IDs.
 
+## What each target supports
+
+The released Companion desktop app is Windows x64. The table describes game
+runtime targets, not additional Companion desktop installers.
+
+| Game target | Download runtime package | Prepare through Windows desktop | Prepare natively through Python CLI |
+| --- | --- | --- | --- |
+| Windows x64 | Yes | Locally on Windows x64 | Windows x64 |
+| Linux x64 / Steam Deck | Yes | Remote preparation over SSH on Linux x64 | Linux x64 |
+| Linux ARM64 | Yes, experimental upstream | No ARM64 selection in the desktop preparation flow | Linux ARM64; remote CLI jobs can also target ARM64 |
+| macOS ARM64 / Apple Silicon | Yes, published SHA-256 only | Unavailable | Managed preparation unavailable |
+
+There is no Windows-to-Linux cross-compilation flow for a complete game library,
+and no single full-build architecture dropdown in the desktop app. The package
+architecture dropdown only downloads upstream runtime packages. A Linux game
+library must be prepared on a matching Linux host. Real Steam Deck preparation
+and gameplay remain unvalidated; see the limits below.
+
+## Find the controls
+
+Choose **Add build**, review the **Files** page, then **Continue → Location**.
+Under **Build options**, expand **Steam Deck remote preparation** for SSH settings
+or **Packages for other devices** for the package architecture dropdown. The
+normal local desktop preparation target is Windows x64; enabling the Deck option
+selects remote Linux x64 preparation.
+
+![Build options with target and SSH controls expanded](media/build-targets.png)
+
+This capture uses synthetic connection settings. Enter your own SSH alias and
+remote folder; the example is not a preconfigured connection.
+
 ## Download packages
 
-In Windows Companion, open Build options > Packages for other devices. Select a
-target, then download it or all targets into a chosen folder. The CLI equivalent:
+In Windows Companion, open **Add build → Continue → Location → Build options →
+Packages for other devices**. Select a
+target, then download it or all available targets into a chosen folder. The CLI equivalent:
 
 ```sh
 python3 -m companion fetch-releases --directory packages --channel preview --release v0.7.0-beta.1
@@ -18,16 +50,22 @@ Repeat `--target` to select `windows-x64`, `linux-x64`, `linux-arm64` or
 `macos-arm64`. Without that argument all four are required. Missing packages fail
 explicitly; another architecture is never substituted. Downloads retain published
 names and produce `release-packages.json` with hashes and verification methods.
-Selection excludes the mutable nightly tag; Stable excludes prereleases.
+Default CLI selection excludes the moving nightly tag; Stable excludes
+prereleases. Select `--release nightly --channel preview` explicitly for nightly
+package downloads and specify the published targets; the reviewed nightly has
+Windows x64 and both Linux targets, with no macOS package. The desktop's
+**Download all available targets** requests the architectures actually listed in
+the selected release. Explicit requests for a missing target still fail.
 
 Windows and Linux require SHA-256 and the detached ECDSA signature against the
-pinned upstream key. macOS publishes only SHA-256; the manifest records that
+pinned upstream key for that stream. Regular releases and nightly use distinct
+keys; neither is accepted as a substitute for the other. macOS publishes only SHA-256; the manifest records that
 weaker verification. macOS downloads do not enable managed macOS preparation.
 
 ## Prepare locally on Linux
 
 The Python CLI supports native Linux x64 and ARM64 preparation for the reviewed
-Beta 1 contract. This is a source-based workflow, not a standalone Linux desktop
+Beta 1 contract and the exact reviewed nightly snapshot in `recipes/game-releases.json`. This is a source-based workflow, not a standalone Linux desktop
 package. Supply Python 3.12+, `cryptography` and a matching native extractor from
 the independently reviewed extraction kit. Windows managed tools cannot run on
 Linux. Companion does not install system packages.
@@ -50,7 +88,7 @@ Steam as a non-Steam game with Proton disabled to preserve Companion's data path
 
 ## Prepare remotely from Windows
 
-In Build options > Steam Deck remote preparation, enable remote preparation and
+On **Location → Build options → Steam Deck remote preparation**, enable remote preparation and
 enter an SSH alias, port, optional identity file and absolute dedicated remote
 folder. These are private local settings. Choose Test SSH connection before setup.
 The device needs Linux x64, Python 3.12+, 75 GiB free and upstream's Vulkan support.
@@ -93,12 +131,13 @@ Remote jobs currently start fresh, without upload resume or cross-job object reu
 
 ## Validation limits
 
-Source review covers Beta 1's headless interface, AppImage entry point, bundled
+Source review covers the admitted release contracts' headless interface, AppImage entry point, bundled
 compiler, Linux library name and input contract. Synthetic tests cover native
 orchestration, transfer verification, deployment, permissions, source preservation
 and SSH quoting. Actual release download checks are separate from those tests.
 These checks do not establish a real Deck SSH connection, real-file preparation,
-Windows GUI execution or gameplay. Linux ARM64 remains experimental upstream.
+target-device graphics or gameplay. Windows desktop GUI checks are documented
+separately in [Validation](validation.md). Linux ARM64 remains experimental upstream.
 
 `tools/remote-smoke.py`, run through the approved project launcher, additionally
 exercises the real SSH transport against a disposable loopback server. It uses

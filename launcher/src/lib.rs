@@ -479,6 +479,50 @@ pub struct Asset {
     pub digest: Option<String>,
     pub size: u64,
 }
+pub fn game_release_version(release: &Release) -> Option<String> {
+    if release.tag_name != "nightly" {
+        semver::Version::parse(release.tag_name.trim_start_matches('v')).ok()?;
+        return Some(release.tag_name.trim_start_matches('v').into());
+    }
+    let mut versions = release.assets.iter().filter_map(|a| {
+        a.name
+            .strip_prefix("SavageWind-")?
+            .strip_suffix("-windows.zip")
+    });
+    let version = versions.next()?;
+    if versions.next().is_some() || !version.contains("-nightly.") {
+        return None;
+    }
+    semver::Version::parse(version).ok()?;
+    Some(version.into())
+}
+
+pub fn reviewed_game_release_for(release: &Release, target: &str) -> bool {
+    let policy: serde_json::Value =
+        serde_json::from_str(include_str!("../../recipes/game-releases.json")).unwrap();
+    if release.tag_name != "nightly" {
+        let key = match target {
+            "windows-x64" => "windows",
+            "linux-x64" | "linux-arm64" => "linux",
+            _ => return false,
+        };
+        return policy[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str() == Some(&release.tag_name));
+    }
+    let expected = &policy["nightly"]["assets"][target];
+    game_release_version(release).as_deref() == policy["nightly"]["version"].as_str()
+        && expected["name"].as_str().is_some_and(|name| {
+            let assets: Vec<_> = release.assets.iter().filter(|a| a.name == name).collect();
+            assets.len() == 1
+                && expected["sha256"].as_str().is_some_and(|hash| {
+                    assets[0].digest.as_deref() == Some(format!("sha256:{hash}").as_str())
+                })
+        })
+}
+
 pub fn select_release(releases: &[Release], channel: Channel) -> Option<Release> {
     releases
         .iter()

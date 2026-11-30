@@ -810,3 +810,46 @@ fn cleanup_preserves_sources_used_only_by_a_retained_build() {
     assert!(management::cleanup(&data, "work/ncas", &settings, &stop()).is_err());
     assert_eq!(fs::read(base).unwrap(), b"synthetic package");
 }
+
+#[test]
+fn nightly_requires_the_reviewed_package_snapshot_and_is_never_latest_prerelease() {
+    let policy: serde_json::Value =
+        serde_json::from_str(include_str!("../../recipes/game-releases.json")).unwrap();
+    let mut nightly = Release {
+        tag_name: "nightly".into(),
+        prerelease: true,
+        draft: false,
+        html_url: "https://example.invalid/nightly".into(),
+        assets: policy["nightly"]["assets"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|a| Asset {
+                name: a["name"].as_str().unwrap().into(),
+                browser_download_url: "https://example.invalid/package".into(),
+                digest: Some(format!("sha256:{}", a["sha256"].as_str().unwrap())),
+                size: 1,
+            })
+            .collect(),
+    };
+    for target in ["windows-x64", "linux-x64", "linux-arm64"] {
+        assert!(reviewed_game_release_for(&nightly, target));
+    }
+    assert!(!reviewed_game_release_for(&nightly, "macos-arm64"));
+    let version = game_release_version(&nightly).unwrap();
+    assert!(is_newer_game_release("0.7.0-beta.1-abcdef012345", &version));
+    assert!(!is_newer_game_release(
+        &format!("{version}-abcdef012345"),
+        &version
+    ));
+    assert!(select_release(&[nightly.clone()], Channel::Preview).is_none());
+    let windows = nightly
+        .assets
+        .iter_mut()
+        .find(|a| a.name.ends_with("windows.zip"))
+        .unwrap();
+    windows.digest = Some(format!("sha256:{}", "00".repeat(32)));
+    assert!(!reviewed_game_release_for(&nightly, "windows-x64"));
+    nightly.assets.clear();
+    assert!(!reviewed_game_release_for(&nightly, "windows-x64"));
+}

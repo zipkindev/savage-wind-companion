@@ -1,6 +1,10 @@
 // Embedded source only; no local data or generated game material.
 pub const FILES: &[(&str, &[u8])] = &[
     (
+        "recipes/game-releases.json",
+        include_bytes!("../../recipes/game-releases.json"),
+    ),
+    (
         "companion/__init__.py",
         include_bytes!("../../companion/__init__.py"),
     ),

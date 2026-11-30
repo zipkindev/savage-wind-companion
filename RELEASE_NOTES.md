@@ -1,3 +1,50 @@
+# Savage Wind Companion 0.4.4
+
+Home's Updates card now has separate **Build type** and **Version** selectors.
+The type menu follows actual published releases: **Release**, **Pre-release** and
+an explicit **Nightly** stream. Each version menu is filtered to that type and
+compatible preparation contracts. Setup uses the same selectors and policy.
+**Latest on channel** selects the newest reviewed version number of the selected
+regular type, excluding nightly.
+
+The reviewed nightly snapshot `0.7.0-beta.1-nightly.202611292317` can be selected
+from Home to update an existing Beta build after an in-app confirmation; a separate
+nightly installation is not required first. Its timestamp and exact Windows/Linux
+package digests are pinned, with the distinct upstream nightly signature key.
+Changed or future nightly packages require another compatibility review. No game or Companion update installs automatically.
+
+Older Alpha 5 and earlier releases lack the required headless preparation
+interface or have another input contract. They are omitted with an explanation,
+instead of the vague **support pending** entries. Downloadable packages do not
+imply support for automated preparation.
+
+The README and [illustrated usage guide](https://github.com/zipkindev/savage-wind-companion/blob/v0.4.4/USAGE.md)
+now include screenshots and short animated walkthroughs using synthetic data.
+
+![Build selection and game-update confirmation](https://raw.githubusercontent.com/zipkindev/savage-wind-companion/v0.4.4/docs/media/build-selection.gif)
+
+![Nightly selection and update review](https://raw.githubusercontent.com/zipkindev/savage-wind-companion/v0.4.4/docs/media/nightly-update.gif)
+
+Architecture controls remain under **Add build → Continue → Location → Build
+options**. The package dropdown downloads runtimes; the Deck option selects
+remote Linux x64 preparation over SSH. Windows local preparation is Windows x64;
+there is no complete Windows-to-Linux cross-compilation flow or single full-build
+architecture dropdown. See the [target support table](https://github.com/zipkindev/savage-wind-companion/blob/v0.4.4/docs/targets.md).
+
+Download and extract the complete portable Windows x64 ZIP, or use the Companion
+header updater and confirm restart. Settings, game files, saves and the desktop
+shortcut are preserved, with the previous launcher retained for rollback. Required
+credits, licenses and dependency notices remain included.
+
+Validation: 70 Python tests passed with one platform skip; the locked Rust
+workspace, native Windows regression binaries, five-page desktop smoke and
+Python GUI smoke passed. Actual widget checks covered both type/version selection
+and normal/nightly update confirmation. All three nightly packages passed their
+published SHA-256 and separate upstream nightly signatures. These checks do not establish a real nightly game build, Steam Deck
+hardware preparation, graphics compatibility or gameplay. macOS preparation is
+unavailable; package downloads there have SHA-256 verification only. The usage
+guide covers saves, imports, storage cleanup, update recovery and privacy.
+
 # Savage Wind Companion 0.4.3
 
 Companion update controls now live beside the current version in the top-right
@@ -23,7 +70,27 @@ updater rollback. The Python suite passed 68 tests with one platform skip; the
 Windows desktop and Python GUI smokes passed. No Steam Deck hardware or gameplay
 result is claimed.
 
+### Feature guide and illustrations
+
+The [illustrated usage guide](https://github.com/zipkindev/savage-wind-companion/blob/main/USAGE.md)
+covers build selection, exact-version game updates, Companion updates, saves,
+storage and architecture controls. It includes screenshots and a short animated
+walkthrough using synthetic data. These images document the interface and do not
+claim gameplay or a completed hardware build.
+
+Architecture controls are under **Add build → Continue → Location → Build options**.
+**Packages for other devices** selects runtime downloads. **Steam Deck remote
+preparation** selects Linux x64 preparation on a connected device over SSH. Local
+Windows preparation remains Windows x64. There is no single full-build
+architecture dropdown or Windows-to-Linux game-library cross-compilation flow.
+Native Linux x64/ARM64 preparation is available through the Python CLI; managed
+macOS preparation is unavailable. See the
+[target support table](https://github.com/zipkindev/savage-wind-companion/blob/main/docs/targets.md)
+for the complete distinction and requirements.
+
 The initial release features and target-device limitations below still apply.
+The 0.4.2 section records its historical interface; use the 0.4.3 instructions and
+current guide for today's control locations.
 
 # Savage Wind Companion 0.4.2 — Initial public release
 
