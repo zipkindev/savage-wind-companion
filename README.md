@@ -5,6 +5,22 @@ An unofficial launcher and build manager for
 Its custom interface focuses on a simple workflow: select your files, prepare a
 build and play.
 
+## Why Companion
+
+Companion grew out of the manual steps between having your own game packages and
+the extracted files Savage Wind expects. Savage Wind supplies the native runtime,
+configuration and game-preparation tools. Companion adds guided package
+identification and extraction, then coordinates those tools in one app so setup
+is easier to follow and repeat.
+
+The focus is managing your installation over time: track available builds, choose
+an exact upgrade version, confirm changes and retain a working build for rollback.
+Manage save bundles, backups, imports and exports alongside your builds, and see
+where disk space goes before cleaning up regenerable setup files. Original game
+packages, keys, saves and settings are preserved. See the
+[illustrated guide](USAGE.md) for these workflows and the
+[upstream comparison](docs/gap-analysis.md) for the technical boundaries.
+
 ## Status
 
 The standalone Rust desktop application provides:
@@ -15,7 +31,8 @@ The standalone Rust desktop application provides:
 - Verified in-place Companion updates with restart confirmation and a retained rollback copy.
 - Separate build-type and version selectors, reviewed nightly snapshots and in-app game update confirmation.
 - Selectable save bundles, backups, restore and ZIP export.
-- Direct Switch save import, Wii U conversion and storage management.
+- Direct Switch save import and Wii U conversion.
+- Per-build and shared storage usage, with a cleanup preview for regenerable setup files.
 
 The desktop application prepares Windows x64 builds and offers Steam Deck preparation
 over SSH. The Python CLI also supports native Linux preparation. Package downloads
