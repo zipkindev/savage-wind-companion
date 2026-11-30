@@ -1,0 +1,25 @@
+[package]
+name = "savage-wind-companion"
+version = "0.4.2"
+edition = "2024"
+license = "MIT"
+rust-version = "1.95"
+description = "Standalone launcher and build manager for Savage Wind Recomp"
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+rfd = "0.15"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+walkdir = "2"
+zip = { version = "0.6.6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
